@@ -4,6 +4,7 @@ use App\Http\Controllers\Auth\LoginController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\ManualDownloadController;
 use App\Http\Controllers\MediaDownloadController;
+use App\Http\Controllers\SettingsController;
 use Illuminate\Support\Facades\Route;
 
 Route::get('/login', [LoginController::class, 'show'])->name('login')->middleware('guest');
@@ -23,4 +24,12 @@ Route::middleware('auth')->group(function () {
     Route::post('/contents/{content}/send', [DashboardController::class, 'send']);
     Route::get('/manual', [ManualDownloadController::class, 'index'])->name('manual');
     Route::post('/manual', [ManualDownloadController::class, 'store'])->middleware('throttle:20,1');
+    Route::get('/settings', [SettingsController::class, 'index'])->name('settings');
+    Route::post('/settings/cookies/{platform}', [SettingsController::class, 'storeCookies'])
+        ->whereIn('platform', ['instagram', 'youtube'])
+        ->middleware('throttle:10,1')
+        ->name('settings.cookies.store');
+    Route::delete('/settings/cookies/{platform}', [SettingsController::class, 'destroyCookies'])
+        ->whereIn('platform', ['instagram', 'youtube'])
+        ->name('settings.cookies.destroy');
 });

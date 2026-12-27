@@ -13,7 +13,8 @@
         .card{background:#fff;border-radius:10px;box-shadow:0 1px 4px rgba(0,0,0,.08);padding:16px;margin-bottom:18px}
         table{width:100%;border-collapse:collapse;font-size:13px}
         th,td{border-bottom:1px solid #e5e7eb;padding:7px;text-align:right;vertical-align:top}
-        input,select,button{font-family:inherit;font-size:14px;padding:7px 10px;border:1px solid #cbd5e1;border-radius:6px}
+        input,select,button,textarea{font-family:inherit;font-size:14px;padding:7px 10px;border:1px solid #cbd5e1;border-radius:6px;box-sizing:border-box}
+        textarea,input[type=file]{max-width:100%}
         button{background:#2563eb;color:#fff;border:0;cursor:pointer}
         button.gray{background:#64748b} button.red{background:#dc2626}
         .ok{background:#dcfce7;color:#166534;padding:10px;border-radius:6px;margin-bottom:12px}
@@ -32,6 +33,7 @@
         <nav>
             <a href="/" style="color:#fff;margin-left:14px">منابع و پایش</a>
             <a href="/manual" style="color:#fff;margin-left:14px">دانلود با لینک</a>
+            <a href="/settings" style="color:#fff;margin-left:14px">تنظیمات</a>
             <form method="post" action="/logout" class="inline">@csrf <button class="gray">خروج</button></form>
         </nav>
     @endauth
