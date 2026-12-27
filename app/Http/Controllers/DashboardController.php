@@ -41,17 +41,21 @@ class DashboardController extends Controller
         if (! in_array($d['type'], ['youtube', 'instagram'])) {
             return back()->withErrors(['url' => 'فقط لینک کانال یوتیوب یا صفحه اینستاگرام پشتیبانی می‌شود.']);
         }
+        $youtubePreference = null;
+        if ($d['type'] === 'youtube') {
+            try {
+                $youtubePreference = $this->youtubePreferenceFromRequest($request);
+            } catch (\InvalidArgumentException $e) {
+                return back()->withInput()->withErrors(['quality_1' => $e->getMessage()]);
+            }
+        }
         $source = Source::firstOrCreate(['url' => $data['url']], array_merge($d, [
             'name' => ($data['name'] ?? null) ?: $d['name'],
             'is_active' => true,
             'check_interval_minutes' => 720,
         ]));
-        if ($d['type'] === 'youtube') {
-            try {
-                $this->saveYoutubePreference($source, $request);
-            } catch (\InvalidArgumentException $e) {
-                return back()->withInput()->withErrors(['quality_1' => $e->getMessage()]);
-            }
+        if ($youtubePreference !== null && ($source->wasRecentlyCreated || $youtubePreference['mode'] !== 'default')) {
+            $this->qualities->savePage($source, $youtubePreference['mode'], $youtubePreference['qualities']);
         }
         SourceCheckJob::dispatch($source, (int) ($data['send_latest'] ?? 0));
 
@@ -109,12 +113,24 @@ class DashboardController extends Controller
 
     protected function saveYoutubePreference(Source $source, Request $request): void
     {
+        $preference = $this->youtubePreferenceFromRequest($request);
+        $this->qualities->savePage($source, $preference['mode'], $preference['qualities']);
+    }
+
+    /** @return array{mode: string, qualities: list<int>} */
+    protected function youtubePreferenceFromRequest(Request $request): array
+    {
         $mode = (string) $request->input('download_mode', 'default');
+        $mode = $mode !== '' ? $mode : 'default';
         $qualities = $this->qualities->qualitiesFromInput(
             $request->input('quality_1'),
             $request->input('quality_2'),
             $request->input('quality_3'),
         );
-        $this->qualities->savePage($source, $mode !== '' ? $mode : 'default', $qualities);
+        if ($mode === 'custom' && $qualities === []) {
+            throw new \InvalidArgumentException('برای کیفیت سفارشی حداقل کیفیت اول را انتخاب کنید.');
+        }
+
+        return ['mode' => $mode, 'qualities' => $qualities];
     }
 }

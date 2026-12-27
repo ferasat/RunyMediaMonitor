@@ -121,6 +121,43 @@ class SourceYoutubeQualityTest extends TestCase
         $this->get('/')->assertOk()->assertSee('فقط صدا');
     }
 
+    public function test_invalid_custom_quality_creates_no_source(): void
+    {
+        Queue::fake();
+        $this->actingAs(User::factory()->create());
+
+        $this->from('/')->post('/sources', [
+            'url' => 'https://www.youtube.com/@nquality',
+            'download_mode' => 'custom',
+        ])->assertRedirect('/')->assertSessionHasErrors('quality_1');
+
+        $this->assertSame(0, Source::count());
+        Queue::assertNothingPushed();
+    }
+
+    public function test_resubmitting_existing_source_with_default_keeps_custom_preference(): void
+    {
+        Queue::fake();
+        $this->actingAs(User::factory()->create());
+        $source = Source::create([
+            'type' => 'youtube',
+            'name' => 'Low',
+            'url' => 'https://www.youtube.com/@low',
+            'media_settings' => ['download_mode' => 'custom', 'qualities' => [360]],
+        ]);
+
+        $this->post('/sources', [
+            'url' => 'https://www.youtube.com/@low',
+            'download_mode' => 'default',
+        ])->assertRedirect('/');
+
+        $this->assertSame(
+            ['mode' => 'custom', 'qualities' => [360]],
+            app(YouTubeQualitySettings::class)->pagePreference($source->fresh())
+        );
+        $this->assertSame(1, Source::count());
+    }
+
     public function test_custom_page_quality_requires_the_first_preference(): void
     {
         $this->actingAs(User::factory()->create());
