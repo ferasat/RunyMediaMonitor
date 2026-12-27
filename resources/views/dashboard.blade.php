@@ -11,21 +11,46 @@
             <option value="1">اسکن اول: ارسال ۱ پست آخر</option>
             <option value="2">اسکن اول: ارسال ۲ پست آخر</option>
         </select>
-        <button>افزودن</button>
+        @include('partials.youtube-quality-fields', [
+            'qualityChoices' => $qualityChoices,
+            'mode' => old('download_mode', 'default'),
+            'qualities' => array_values(array_filter([old('quality_1'), old('quality_2'), old('quality_3')], fn ($v) => $v !== null && $v !== '')),
+        ])
+        <p style="margin-top:10px"><button>افزودن</button></p>
     </form>
-    <small>بررسی خودکار: هر روز ساعت {{ implode(' و ', config('rmm.check_times')) }} ({{ config('rmm.timezone') }}) — {{ config('rmm.pages') }} صفحه آخر هر منبع (ویدیوها + شورت‌ها / پست‌ها + ریلز). فایل‌ها {{ config('rmm.retention_days') }} روز نگهداری می‌شوند.</small>
+    <small>بررسی خودکار: هر روز ساعت {{ implode(' و ', config('rmm.check_times')) }} ({{ config('rmm.timezone') }}) — {{ config('rmm.pages') }} صفحه آخر هر منبع (ویدیوها + شورت‌ها / پست‌ها + ریلز). فایل‌ها {{ config('rmm.retention_days') }} روز نگهداری می‌شوند. کیفیت دانلود یوتیوب برای هر صفحه جداگانه قابل تنظیم است؛ پیش‌فرض از تنظیمات خوانده می‌شود.</small>
 </div>
 
 <div class="card">
     <h3>منابع ({{ $sources->count() }})</h3>
     <table>
-        <tr><th>#</th><th>نوع</th><th>نام / لینک</th><th>آخرین بررسی</th><th>تعداد</th><th>وضعیت</th><th></th></tr>
+        <tr><th>#</th><th>نوع</th><th>نام / لینک</th><th>کیفیت دانلود</th><th>آخرین بررسی</th><th>تعداد</th><th>وضعیت</th><th></th></tr>
         @foreach($sources as $s)
+        @php $pagePref = $s->type === 'youtube' ? $qualitySettings->pagePreference($s) : null; @endphp
         <tr>
             <td>{{ $s->id }}</td>
             <td>{{ $s->type }}</td>
             <td>{{ $s->name }}<br><small><a href="{{ $s->url }}" target="_blank" rel="noopener">{{ $s->url }}</a></small>
                 @if($s->last_error)<br><small style="color:#b91c1c">{{ \Illuminate\Support\Str::limit($s->last_error, 160) }}</small>@endif</td>
+            <td>
+                @if($s->type === 'youtube')
+                    {{ $qualitySettings->pageLabel($s) }}
+                    <details style="margin-top:6px">
+                        <summary>ویرایش کیفیت</summary>
+                        <form method="post" action="{{ route('sources.quality', $s) }}" style="margin-top:8px">
+                            @csrf
+                            @include('partials.youtube-quality-fields', [
+                                'qualityChoices' => $qualityChoices,
+                                'mode' => $pagePref['mode'],
+                                'qualities' => $pagePref['qualities'],
+                            ])
+                            <p style="margin-top:8px"><button>ذخیره کیفیت این صفحه</button></p>
+                        </form>
+                    </details>
+                @else
+                    —
+                @endif
+            </td>
             <td><small>{{ $s->last_checked_at?->timezone(config('rmm.timezone'))->format('Y-m-d H:i') ?? '—' }}</small></td>
             <td>{{ $s->contents_count }}</td>
             <td>{!! $s->is_active ? '<span class="badge s-sent">فعال</span>' : '<span class="badge">غیرفعال</span>' !!}</td>
@@ -55,6 +80,9 @@
                 @foreach($c->files as $f)
                     @if($f->isAvailable())
                         <a href="{{ $f->downloadUrl() }}">{{ $f->kind }} {{ $f->sizeMb() }}MB</a>
+                        @if($f->kind === 'audio')
+                            <br><audio controls preload="none" src="{{ $f->downloadUrl() }}" style="max-width:220px;margin-top:4px"></audio>
+                        @endif
                     @else
                         <small>{{ $f->kind }} (منقضی)</small>
                     @endif
@@ -66,4 +94,17 @@
         @endforeach
     </table>
 </div>
+<script>
+document.querySelectorAll('.yt-quality-fields').forEach(function (box) {
+    var mode = box.querySelector('.yt-quality-mode');
+    var custom = box.querySelector('.yt-quality-custom');
+    var audio = box.querySelector('.yt-quality-audio');
+    function sync() {
+        custom.style.display = mode.value === 'custom' ? '' : 'none';
+        audio.style.display = mode.value === 'audio' ? '' : 'none';
+    }
+    mode.addEventListener('change', sync);
+    sync();
+});
+</script>
 @endsection

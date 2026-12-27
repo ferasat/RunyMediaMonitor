@@ -18,6 +18,7 @@ Route::get('/d/{token}/{name}', MediaDownloadController::class)
 Route::middleware('auth')->group(function () {
     Route::get('/', [DashboardController::class, 'index'])->name('dashboard');
     Route::post('/sources', [DashboardController::class, 'store']);
+    Route::post('/sources/{source}/quality', [DashboardController::class, 'updateQuality'])->name('sources.quality');
     Route::post('/sources/{source}/check', [DashboardController::class, 'check']);
     Route::post('/sources/{source}/toggle', [DashboardController::class, 'toggle']);
     Route::delete('/sources/{source}', [DashboardController::class, 'destroy']);
@@ -25,6 +26,10 @@ Route::middleware('auth')->group(function () {
     Route::get('/manual', [ManualDownloadController::class, 'index'])->name('manual');
     Route::post('/manual', [ManualDownloadController::class, 'store'])->middleware('throttle:20,1');
     Route::get('/settings', [SettingsController::class, 'index'])->name('settings');
+    Route::post('/settings/youtube-quality', [SettingsController::class, 'storeYoutubeQuality'])
+        ->name('settings.youtube-quality.store');
+    Route::delete('/settings/youtube-quality', [SettingsController::class, 'destroyYoutubeQuality'])
+        ->name('settings.youtube-quality.destroy');
     Route::post('/settings/cookies/{platform}', [SettingsController::class, 'storeCookies'])
         ->whereIn('platform', ['instagram', 'youtube'])
         ->middleware('throttle:10,1')

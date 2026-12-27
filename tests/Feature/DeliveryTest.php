@@ -37,9 +37,11 @@ class DeliveryTest extends TestCase
 
     protected function fakeWorker(array $sizes): void
     {
-        $this->app->instance(MediaWorker::class, new class($sizes) extends MediaWorker {
+        $this->app->instance(MediaWorker::class, new class($sizes) extends MediaWorker
+        {
             public function __construct(public array $sizes) {}
-            public function download(string $platform, string $url, string $outDir): array
+
+            public function download(string $platform, string $url, string $outDir, ?array $youtube = null): array
             {
                 $files = [];
                 foreach ($this->sizes as $i => [$kind, $bytes]) {
@@ -47,8 +49,10 @@ class DeliveryTest extends TestCase
                     file_put_contents($p, str_repeat('x', $bytes));
                     $files[] = ['path' => $p, 'name' => basename($p), 'size' => $bytes, 'kind' => $kind];
                 }
+
                 return ['ok' => true, 'title' => 'T', 'files' => $files];
             }
+
             public function discover(string $platform, string $url, int $limit): array
             {
                 return ['ok' => true, 'items' => [

@@ -12,10 +12,30 @@ class MediaWorker
         return $this->run(['discover', '--platform', $platform, '--url', $url, '--limit', (string) $limit]);
     }
 
-    public function download(string $platform, string $url, string $outDir): array
+    /**
+     * @param  array{mode?: string, qualities?: list<int>}|null  $youtube
+     */
+    public function download(string $platform, string $url, string $outDir, ?array $youtube = null): array
     {
-        return $this->run(['download', '--platform', $platform, '--url', $url, '--out', $outDir,
-            '--max-res', (string) config('rmm.max_resolution')]);
+        $args = ['download', '--platform', $platform, '--url', $url, '--out', $outDir];
+        if ($platform === 'youtube') {
+            $youtube ??= app(YouTubeQualitySettings::class)->forSource(null);
+            $mode = $youtube['mode'] ?? 'legacy';
+            if ($mode === 'audio') {
+                $args[] = '--audio-only';
+            } elseif ($mode === 'qualities' && ! empty($youtube['qualities'])) {
+                $args[] = '--qualities';
+                $args[] = implode(',', array_map('intval', $youtube['qualities']));
+            } else {
+                $args[] = '--max-res';
+                $args[] = (string) config('rmm.max_resolution');
+            }
+        } else {
+            $args[] = '--max-res';
+            $args[] = (string) config('rmm.max_resolution');
+        }
+
+        return $this->run($args);
     }
 
     public function run(array $args): array
