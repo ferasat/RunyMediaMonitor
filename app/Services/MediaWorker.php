@@ -3,7 +3,6 @@
 namespace App\Services;
 
 use Illuminate\Support\Facades\Process;
-use RuntimeException;
 
 /** Thin wrapper around worker/rmm_worker.py (yt-dlp / gallery-dl / instaloader). */
 class MediaWorker
@@ -23,7 +22,7 @@ class MediaWorker
     {
         $cfg = config('rmm.worker');
         $result = Process::timeout($cfg['timeout'])
-            ->env($cfg['env'])
+            ->env(app(PlatformCookieStore::class)->workerEnv())
             ->run([$cfg['python'], $cfg['script'], ...$args]);
         $lines = array_values(array_filter(explode("\n", trim($result->output()))));
         $json = $lines ? json_decode(end($lines), true) : null;
@@ -33,6 +32,7 @@ class MediaWorker
         if (! ($json['ok'] ?? false)) {
             throw new WorkerException($json['code'] ?? 'FAILED', $json['error'] ?? 'unknown worker error');
         }
+
         return $json;
     }
 }

@@ -24,6 +24,8 @@ return [
     'retention_days' => (int) env('RMM_RETENTION_DAYS', 7),
     'link_days' => (int) env('RMM_LINK_DAYS', 7),
     'media_root' => env('RMM_MEDIA_ROOT', storage_path('app/media')),
+    // Private directory for UI-managed cookie jars (chmod 700/600). Outside the public web root.
+    'cookies_dir' => env('RMM_COOKIES_DIR', storage_path('app/private/cookies')),
     // nginx internal location that aliases media_root (X-Accel-Redirect). Empty = PHP streams the file.
     'accel_prefix' => env('RMM_ACCEL_PREFIX', ''),
 
