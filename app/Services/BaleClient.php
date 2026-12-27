@@ -14,6 +14,7 @@ class BaleClient
         if ($token === '') {
             throw new RuntimeException('Bale bot token is not configured');
         }
+
         return $token;
     }
 
@@ -30,6 +31,7 @@ class BaleClient
     public function call(string $method, array $params = []): array
     {
         $res = Http::timeout(60)->asForm()->post($this->url($method), $params);
+
         return $this->check($method, $res);
     }
 
@@ -39,6 +41,7 @@ class BaleClient
         $res = Http::timeout($timeout + 15)->asForm()->post($this->url('getUpdates'), array_filter([
             'offset' => $offset ?: null, 'timeout' => $timeout, 'limit' => 20,
         ]));
+
         return $this->check('getUpdates', $res);
     }
 
@@ -54,7 +57,7 @@ class BaleClient
         return $this->call('sendMessage', ['chat_id' => $chatId ?? $this->chatId(), 'text' => mb_substr($text, 0, 4000)]);
     }
 
-    /** $method: sendVideo|sendPhoto|sendDocument; $field: video|photo|document */
+    /** $method: sendVideo|sendAudio|sendPhoto|sendDocument; $field: video|audio|photo|document */
     public function sendFile(string $method, string $field, string $path, string $caption, ?string $chatId = null, array $extra = []): array
     {
         $res = Http::timeout(600)
@@ -63,6 +66,7 @@ class BaleClient
                 'chat_id' => $chatId ?? $this->chatId(),
                 'caption' => mb_substr($caption, 0, 1000),
             ], $extra));
+
         return $this->check($method, $res);
     }
 
@@ -73,6 +77,7 @@ class BaleClient
             $desc = $json['description'] ?? mb_substr($res->body(), 0, 300);
             throw new RuntimeException("Bale {$method} failed (HTTP {$res->status()}): {$desc}");
         }
+
         return $json['result'] ?? [];
     }
 }

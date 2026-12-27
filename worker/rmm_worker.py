@@ -8,6 +8,7 @@ single JSON object on stdout: {"ok": true, ...} or {"ok": false, "error": "...",
 Commands:
   discover --platform youtube|instagram --url URL --limit N
   download --platform youtube|instagram --url URL --out DIR [--max-res 720]
+           [--qualities 1080,720,480] [--audio-only]
   ig-login --env-file FILE --session-file FILE --cookies-file FILE
   ig-check --cookies-file FILE
 
@@ -28,6 +29,7 @@ from pathlib import Path
 
 VIDEO_EXT = {".mp4", ".mkv", ".webm", ".mov", ".m4v"}
 IMAGE_EXT = {".jpg", ".jpeg", ".png", ".webp", ".heic"}
+AUDIO_EXT = {".m4a", ".mp3", ".aac", ".ogg", ".opus", ".wav", ".flac", ".weba"}
 
 
 def out(obj: dict) -> None:
@@ -139,10 +141,99 @@ def yt_discover(url: str, limit: int) -> dict:
     return {"ok": True, "channel": channel, "items": items}
 
 
-def yt_download(url: str, out_dir: Path, max_res: int) -> dict:
+def format_quality(fmt: dict) -> int | None:
+    """YouTube quality label. Vertical Shorts use the short side, so 1080x1920 is 1080p."""
+    note = str(fmt.get("format_note") or "")
+    match = re.search(r"(\d{3,4})p", note, re.I)
+    if match:
+        return int(match.group(1))
+    width, height = fmt.get("width"), fmt.get("height")
+    try:
+        width = int(width) if width else None
+        height = int(height) if height else None
+    except (TypeError, ValueError):
+        width = height = None
+    if width and height:
+        return min(width, height)
+    if height:
+        return height
+    if width:
+        return width
+    resolution = str(fmt.get("resolution") or "")
+    parsed = re.fullmatch(r"(\d+)x(\d+)", resolution)
+    if parsed:
+        return min(int(parsed.group(1)), int(parsed.group(2)))
+    return None
+
+
+def _is_video_format(fmt: dict) -> bool:
+    vcodec = fmt.get("vcodec")
+    return bool(vcodec) and vcodec != "none"
+
+
+def _video_rank(fmt: dict) -> tuple:
+    vcodec = str(fmt.get("vcodec") or "")
+    ext = str(fmt.get("ext") or "")
+    fps = fmt.get("fps") or 0
+    tbr = fmt.get("tbr") or 0
+    return (
+        1 if vcodec.startswith("avc") or "h264" in vcodec else 0,
+        1 if ext == "mp4" else 0,
+        fps,
+        tbr,
+    )
+
+
+def pick_video_format(formats: list[dict], qualities: list[int]) -> dict | None:
+    """Exact preferred qualities in order, then closest lower, then closest higher."""
+    videos = [f for f in formats if _is_video_format(f) and format_quality(f)]
+    if not videos:
+        videos = [f for f in formats if _is_video_format(f)]
+    for pref in qualities:
+        matches = [f for f in videos if format_quality(f) == pref]
+        if matches:
+            chosen = max(matches, key=_video_rank)
+            return {"format": chosen, "quality": pref, "reason": "exact"}
+    if not videos:
+        return None
+    anchor = qualities[-1] if qualities else None
+    labeled = [(f, format_quality(f)) for f in videos]
+    labeled = [(f, q) for f, q in labeled if q]
+    if anchor and labeled:
+        lower = [(f, q) for f, q in labeled if q < anchor]
+        if lower:
+            best_q = max(q for _, q in lower)
+            chosen = max((f for f, q in lower if q == best_q), key=_video_rank)
+            return {"format": chosen, "quality": best_q, "reason": "lower"}
+        higher = [(f, q) for f, q in labeled if q > anchor]
+        if higher:
+            best_q = min(q for _, q in higher)
+            chosen = max((f for f, q in higher if q == best_q), key=_video_rank)
+            return {"format": chosen, "quality": best_q, "reason": "higher"}
+    chosen = max(videos, key=_video_rank)
+    return {"format": chosen, "quality": format_quality(chosen), "reason": "any"}
+
+
+def _format_selector(fmt: dict) -> str:
+    fid = str(fmt.get("format_id") or "")
+    acodec = fmt.get("acodec")
+    if fid and (not acodec or acodec == "none"):
+        return f"{fid}+ba/{fid}/bv*+ba/b"
+    if fid:
+        return f"{fid}/bv*+ba/b"
+    return "bv*+ba/b"
+
+
+def yt_download(url: str, out_dir: Path, max_res: int, qualities: list[int] | None = None,
+                audio_only: bool = False) -> dict:
     import yt_dlp
 
     out_dir.mkdir(parents=True, exist_ok=True)
+    if audio_only:
+        return _yt_download_audio(url, out_dir)
+    if qualities:
+        return _yt_download_qualities(url, out_dir, qualities)
+
     opts = yt_opts({
         "outtmpl": str(out_dir / "%(id)s.%(ext)s"),
         "noplaylist": True,
@@ -154,17 +245,81 @@ def yt_download(url: str, out_dir: Path, max_res: int) -> dict:
         "writethumbnail": False,
         "overwrites": True,
     })
+    return _yt_run_download(url, out_dir, opts)
+
+
+def _yt_download_qualities(url: str, out_dir: Path, qualities: list[int]) -> dict:
+    import yt_dlp
+
+    try:
+        with yt_dlp.YoutubeDL(yt_opts({"noplaylist": True})) as ydl:
+            info = ydl.extract_info(url, download=False)
+    except Exception as exc:
+        msg = str(exc)
+        raise WorkerError(classify(msg), msg[:500])
+    picked = pick_video_format(info.get("formats") or [], qualities)
+    selector = _format_selector(picked["format"]) if picked else "bv*+ba/b"
+    opts = yt_opts({
+        "outtmpl": str(out_dir / "%(id)s.%(ext)s"),
+        "noplaylist": True,
+        "format": selector,
+        "format_sort": ["vcodec:h264", "acodec:aac", "ext:mp4:m4a"],
+        "merge_output_format": "mp4",
+        "writethumbnail": False,
+        "overwrites": True,
+    })
+    result = _yt_run_download(url, out_dir, opts)
+    if picked:
+        result["selected_quality"] = picked.get("quality")
+        result["quality_reason"] = picked.get("reason")
+    return result
+
+
+def _yt_download_audio(url: str, out_dir: Path) -> dict:
+    ffmpeg = os.environ.get("RMM_FFMPEG_DIR") or ""
+    postprocessors = []
+    if ffmpeg or _which("ffmpeg"):
+        postprocessors.append({
+            "key": "FFmpegExtractAudio",
+            "preferredcodec": "m4a",
+            "preferredquality": "0",
+        })
+    opts = yt_opts({
+        "outtmpl": str(out_dir / "%(id)s.%(ext)s"),
+        "noplaylist": True,
+        "format": "ba[ext=m4a]/bestaudio[acodec^=mp4a]/bestaudio/best",
+        "writethumbnail": False,
+        "overwrites": True,
+        "postprocessors": postprocessors,
+    })
+    result = _yt_run_download(url, out_dir, opts, audio_only=True)
+    return result
+
+
+def _yt_run_download(url: str, out_dir: Path, opts: dict, audio_only: bool = False) -> dict:
+    import yt_dlp
+
     try:
         with yt_dlp.YoutubeDL(opts) as ydl:
             info = ydl.extract_info(url, download=True)
     except Exception as exc:
         msg = str(exc)
         raise WorkerError(classify(msg), msg[:500])
-    files = _collect(out_dir)
+    files = _collect(out_dir, audio_only=audio_only)
+    if audio_only:
+        preferred = [f for f in files if Path(f["path"]).suffix.lower() in {".m4a", ".mp3"}]
+        files = preferred or [f for f in files if f["kind"] == "audio"] or files
+        for extra in _collect(out_dir, audio_only=True):
+            if extra["path"] not in {f["path"] for f in files}:
+                Path(extra["path"]).unlink(missing_ok=True)
     if not files:
         raise WorkerError("FAILED", "download produced no file")
     for f in files:
         f.update({"width": info.get("width"), "height": info.get("height"), "duration": info.get("duration")})
+        if audio_only:
+            f["kind"] = "audio"
+            f["width"] = None
+            f["height"] = None
     return {
         "ok": True,
         "title": info.get("title"),
@@ -174,6 +329,14 @@ def yt_download(url: str, out_dir: Path, max_res: int) -> dict:
         "format_note": info.get("format_note"),
         "files": files,
     }
+
+
+def _which(name: str) -> bool:
+    for folder in os.environ.get("PATH", "").split(os.pathsep):
+        candidate = Path(folder) / name
+        if candidate.is_file() and os.access(candidate, os.X_OK):
+            return True
+    return False
 
 
 # --------------------------------------------------------------- Instagram
@@ -340,13 +503,20 @@ def _write_netscape(jar, path: str) -> None:
 
 # ----------------------------------------------------------------- helpers
 
-def _collect(d: Path) -> list[dict]:
+def _collect(d: Path, audio_only: bool = False) -> list[dict]:
     files = []
     for f in sorted(d.iterdir()):
         if not f.is_file() or f.name.endswith((".part", ".json", ".ytdl")):
             continue
         ext = f.suffix.lower()
-        kind = "video" if ext in VIDEO_EXT else "photo" if ext in IMAGE_EXT else "document"
+        if audio_only or ext in AUDIO_EXT:
+            kind = "audio"
+        elif ext in VIDEO_EXT:
+            kind = "video"
+        elif ext in IMAGE_EXT:
+            kind = "photo"
+        else:
+            kind = "document"
         files.append({"path": str(f), "name": f.name, "size": f.stat().st_size, "kind": kind})
     return files
 
@@ -385,6 +555,8 @@ def main() -> int:
     dl.add_argument("--url", required=True)
     dl.add_argument("--out", required=True)
     dl.add_argument("--max-res", type=int, default=720)
+    dl.add_argument("--qualities", default="", help="comma-separated exact YouTube qualities, e.g. 1080,720,480")
+    dl.add_argument("--audio-only", action="store_true")
     lg = sub.add_parser("ig-login")
     lg.add_argument("--env-file", required=True)
     lg.add_argument("--session-file", required=True)
@@ -398,7 +570,8 @@ def main() -> int:
         if a.cmd == "discover":
             res = yt_discover(a.url, a.limit) if a.platform == "youtube" else ig_discover(a.url, a.limit, cookies)
         elif a.cmd == "download":
-            res = (yt_download(a.url, Path(a.out), a.max_res) if a.platform == "youtube"
+            qualities = [int(x) for x in str(a.qualities).split(",") if x.strip().isdigit()]
+            res = (yt_download(a.url, Path(a.out), a.max_res, qualities or None, a.audio_only) if a.platform == "youtube"
                    else ig_download(a.url, Path(a.out), cookies))
         elif a.cmd == "ig-login":
             res = ig_login(a.env_file, a.session_file, a.cookies_file, a.force)

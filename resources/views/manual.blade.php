@@ -11,7 +11,7 @@
                placeholder="لینک ویدیو/شورت یوتیوب یا پست/ریلز اینستاگرام">
         <button>دانلود و ارسال به بله</button>
     </form>
-    <small>کیفیت: ۷۲۰ ← ۴۸۰ ← ۳۶۰ ← ۲۴۰ ← بهترین موجود. فایل تا {{ config('rmm.bale.max_upload_mb') }} مگابایت خودِ فایل + لینک، بزرگ‌تر فقط لینک. لینک‌ها {{ config('rmm.link_days') }} روز معتبرند. درخواست‌ها در صف و یکی‌یکی انجام می‌شوند.</small>
+    <small>{{ $qualitySummary }} فایل تا {{ config('rmm.bale.max_upload_mb') }} مگابایت خودِ فایل + لینک، بزرگ‌تر فقط لینک. لینک‌ها {{ config('rmm.link_days') }} روز معتبرند. درخواست‌ها در صف و یکی‌یکی انجام می‌شوند.</small>
 </div>
 <div class="card">
     <h3>تاریخچه دانلودهای دستی</h3>
@@ -33,6 +33,9 @@
                     @if($f->isAvailable())
                         <a href="{{ $f->downloadUrl() }}">⬇️ {{ $f->kind }} {{ $f->sizeMb() }}MB</a>
                         <small>{{ $f->delivery === 'link' ? '(در بله فقط لینک)' : ($f->delivery ? '(فایل + لینک در بله)' : '') }}</small>
+                        @if($f->kind === 'audio')
+                            <br><audio controls preload="none" src="{{ $f->downloadUrl() }}" style="max-width:220px;margin-top:4px"></audio>
+                        @endif
                     @else
                         <small>{{ $f->kind }} (منقضی)</small>
                     @endif
