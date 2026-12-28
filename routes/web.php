@@ -4,6 +4,7 @@ use App\Http\Controllers\Auth\LoginController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\ManualDownloadController;
 use App\Http\Controllers\MediaDownloadController;
+use App\Http\Controllers\MemberController;
 use App\Http\Controllers\SettingsController;
 use Illuminate\Support\Facades\Route;
 
@@ -23,6 +24,9 @@ Route::middleware('auth')->group(function () {
     Route::post('/sources/{source}/toggle', [DashboardController::class, 'toggle']);
     Route::delete('/sources/{source}', [DashboardController::class, 'destroy']);
     Route::post('/contents/{content}/send', [DashboardController::class, 'send']);
+    Route::get('/members', [MemberController::class, 'index'])->name('members');
+    Route::post('/members/{member}/approve', [MemberController::class, 'approve'])->name('members.approve');
+    Route::post('/members/{member}/reject', [MemberController::class, 'reject'])->name('members.reject');
     Route::get('/manual', [ManualDownloadController::class, 'index'])->name('manual');
     Route::post('/manual', [ManualDownloadController::class, 'store'])->middleware('throttle:20,1');
     Route::get('/settings', [SettingsController::class, 'index'])->name('settings');

@@ -4,10 +4,12 @@ namespace Tests\Feature;
 
 use App\Jobs\DeliverContentJob;
 use App\Models\Content;
+use App\Models\DownloadRequest;
 use App\Models\User;
 use App\Services\ContentDelivery;
 use App\Services\WorkerException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
 use Tests\TestCase;
 
@@ -24,6 +26,7 @@ class ManualDownloadTest extends TestCase
         $this->post('/manual', ['url' => 'https://youtu.be/QM5vh0ZKvZo'])->assertRedirect('/manual');
         $this->post('/manual', ['url' => 'https://www.youtube.com/watch?v=QM5vh0ZKvZo'])->assertRedirect('/manual');
         $this->assertSame(1, Content::count()); // same video re-queued, not duplicated
+        $this->assertGreaterThanOrEqual(1, DownloadRequest::count());
         Queue::assertPushedOn('manual', DeliverContentJob::class);
         $this->get('/manual')->assertOk()->assertSee('youtube.com/watch?v=QM5vh0ZKvZo')->assertSee('در صف');
         // manual items/sources are hidden from the monitoring dashboard
@@ -33,7 +36,7 @@ class ManualDownloadTest extends TestCase
     public function test_disk_guard_blocks_download(): void
     {
         config(['rmm.min_free_gb' => 1e9, 'rmm.bale.token' => 'T', 'rmm.bale.token_file' => null, 'rmm.bale.chat_id' => '1']);
-        \Illuminate\Support\Facades\Http::fake(['*' => \Illuminate\Support\Facades\Http::response(['ok' => true, 'result' => []])]);
+        Http::fake(['*' => Http::response(['ok' => true, 'result' => []])]);
         $this->expectException(WorkerException::class);
         app(ContentDelivery::class)->guardDisk(sys_get_temp_dir().'/rmm-guard-'.uniqid());
     }

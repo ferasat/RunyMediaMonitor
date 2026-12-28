@@ -33,4 +33,9 @@ class Content extends Model
     {
         return $this->hasMany(ContentFile::class);
     }
+
+    public function downloadRequests()
+    {
+        return $this->hasMany(DownloadRequest::class);
+    }
 }

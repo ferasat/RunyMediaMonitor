@@ -17,7 +17,7 @@
     <h3>تاریخچه دانلودهای دستی</h3>
     @if($busy)<small>⏳ در حال پردازش… صفحه هر ۱۰ ثانیه به‌روز می‌شود.</small>@endif
     <table>
-        <tr><th>#</th><th>پلتفرم</th><th>لینک / عنوان</th><th>وضعیت</th><th>فایل‌ها (لینک دانلود)</th><th>زمان</th><th></th></tr>
+        <tr><th>#</th><th>پلتفرم</th><th>درخواست‌کننده</th><th>لینک / عنوان</th><th>وضعیت</th><th>فایل‌ها (لینک دانلود)</th><th>زمان</th><th></th></tr>
         @foreach($items as $c)
         @php
             $labels = ['pending' => 'در صف', 'downloading' => 'در حال دانلود', 'downloaded' => 'در حال ارسال', 'sent' => 'ارسال شد', 'failed' => 'ناموفق', 'expired' => 'منقضی'];
@@ -25,6 +25,13 @@
         <tr>
             <td>{{ $c->id }}</td>
             <td>{{ $c->source->type }}{{ $c->is_short ? ' (Shorts)' : '' }}</td>
+            <td>
+                @forelse($c->downloadRequests as $req)
+                    <small>{{ $req->member?->displayName() ?? ($req->via === 'panel' ? 'پنل مدیر' : $req->chat_id) }}</small><br>
+                @empty
+                    <small>—</small>
+                @endforelse
+            </td>
             <td><a href="{{ $c->canonical_url }}" target="_blank" rel="noopener">{{ \Illuminate\Support\Str::limit($c->title ?: $c->body ?: $c->canonical_url, 80) }}</a>
                 @if($c->status === 'failed' && $c->error_message)<br><small style="color:#b91c1c">{{ \Illuminate\Support\Str::limit($c->error_message, 220) }}</small>@endif</td>
             <td><span class="badge s-{{ $c->status }}">{{ $labels[$c->status] ?? $c->status }}</span></td>

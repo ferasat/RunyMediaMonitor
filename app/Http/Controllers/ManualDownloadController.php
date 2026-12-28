@@ -13,7 +13,7 @@ class ManualDownloadController extends Controller
 {
     public function index()
     {
-        $items = Content::with(['source', 'files'])
+        $items = Content::with(['source', 'files', 'downloadRequests.member'])
             ->whereHas('source', fn ($q) => $q->where('url', 'like', Source::MANUAL_URL_PREFIX.'%'))
             ->latest('updated_at')->paginate(30);
         $busy = $items->getCollection()->contains(fn ($c) => in_array($c->status, ['pending', 'downloading', 'downloaded']));
