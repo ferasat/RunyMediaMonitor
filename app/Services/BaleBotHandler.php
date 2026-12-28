@@ -175,7 +175,8 @@ class BaleBotHandler
         $result = $this->manual->request($link, 'bale', $member->chat_id, $member);
         $request = $result['request'];
         if ($result['action'] === 'busy') {
-            $this->bale->reply($member->chat_id, "⏳ این لینک همین الان در صف دانلود شماست (#{$request->id}).", $mid);
+            $busyId = $request?->id ?? $result['content']->id;
+            $this->bale->reply($member->chat_id, "⏳ این لینک همین الان در صف دانلود شماست (#{$busyId}).", $mid);
 
             return 'busy';
         }

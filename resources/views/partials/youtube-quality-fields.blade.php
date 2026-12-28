@@ -2,12 +2,13 @@
     $mode = $mode ?? 'default';
     $qualities = $qualities ?? [];
     $prefix = $prefix ?? '';
+    $customOption = $customOption ?? 'کیفیت سفارشی این صفحه';
 @endphp
-<div class="yt-quality-fields" style="margin-top:8px">
+<div class="yt-quality-fields" style="margin-top:8px;max-width:100%">
     <label>کیفیت دانلود یوتیوب
         <select name="{{ $prefix }}download_mode" class="yt-quality-mode">
             <option value="default" @selected($mode === 'default')>پیش‌فرض تنظیمات</option>
-            <option value="custom" @selected($mode === 'custom')>کیفیت سفارشی این صفحه</option>
+            <option value="custom" @selected($mode === 'custom')>{{ $customOption }}</option>
             <option value="audio" @selected($mode === 'audio')>فقط صدا</option>
         </select>
     </label>

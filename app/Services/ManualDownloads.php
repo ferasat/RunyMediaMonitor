@@ -9,25 +9,33 @@ use App\Models\DownloadRequest;
 use App\Models\Source;
 use App\Support\MediaLink;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\File;
 
 /** Shared single-link pipeline used by the panel page and the Bale bot. */
 class ManualDownloads
 {
-    public function __construct(protected BaleMembership $membership) {}
+    public function __construct(
+        protected BaleMembership $membership,
+        protected YouTubeQualitySettings $qualities,
+    ) {}
 
-    /** @return array{0: Content, 1: bool} [content, alreadyInProgress] */
-    public function queue(MediaLink $link, string $via = 'panel'): array
+    /**
+     * @param  array{mode?: string, qualities?: list<int>}|null  $youtubeQuality
+     * @return array{0: Content, 1: bool} [content, alreadyInProgress]
+     */
+    public function queue(MediaLink $link, string $via = 'panel', ?array $youtubeQuality = null): array
     {
         $owner = $this->membership->ensureOwner();
-        $result = $this->request($link, $via, $owner?->chat_id ?: (string) config('rmm.bale.chat_id'), $owner);
+        $result = $this->request($link, $via, $owner?->chat_id ?: (string) config('rmm.bale.chat_id'), $owner, $youtubeQuality);
 
         return [$result['content'], in_array($result['action'], ['busy', 'waiting'], true)];
     }
 
     /**
-     * @return array{action: string, content: Content, request: DownloadRequest}
+     * @param  array{mode?: string, qualities?: list<int>}|null  $youtubeQuality
+     * @return array{action: string, content: Content, request: DownloadRequest|null}
      */
-    public function request(MediaLink $link, string $via, string $chatId, ?BaleMember $member = null): array
+    public function request(MediaLink $link, string $via, string $chatId, ?BaleMember $member = null, ?array $youtubeQuality = null): array
     {
         $source = Source::manualFor($link->platform);
         $content = Content::withTrashed()->firstOrNew(['source_id' => $source->id, 'external_id' => $link->id]);
@@ -36,12 +44,33 @@ class ManualDownloads
             return ['action' => 'busy', 'content' => $content, 'request' => $open];
         }
 
-        $filesReady = $content->exists && ! $content->trashed() && $this->availableFiles($content)->isNotEmpty();
+        $requestedQuality = $link->platform === 'youtube'
+            ? $this->qualities->normalizePreference($youtubeQuality['mode'] ?? YouTubeQualitySettings::MODE_DEFAULT, $youtubeQuality['qualities'] ?? [])
+            : null;
+        $qualityMatches = $requestedQuality === null
+            || $this->qualities->preferencesMatch($this->qualities->contentPreference($content->exists ? $content : null), $requestedQuality);
+
+        $filesReady = $content->exists && ! $content->trashed() && $qualityMatches && $this->availableFiles($content)->isNotEmpty();
         $inFlight = $content->exists && ! $content->trashed()
             && in_array($content->status, ['pending', 'downloading', 'downloaded'], true)
             && $content->updated_at?->gt(now()->subMinutes(40));
 
+        if ($inFlight && ! $qualityMatches) {
+            return ['action' => 'busy', 'content' => $content, 'request' => null];
+        }
+
         if (! $content->exists || $content->trashed() || (! $filesReady && ! $inFlight)) {
+            if ($content->exists && ! $qualityMatches) {
+                $this->discardCachedFiles($content);
+            }
+            $metadata = array_merge($content->metadata ?? [], [
+                'manual' => true,
+                'via' => $via,
+                'requested_at' => now()->toIso8601String(),
+            ]);
+            if ($requestedQuality !== null) {
+                $metadata['youtube_quality'] = $requestedQuality;
+            }
             $content->fill([
                 'canonical_url' => $link->url,
                 'content_hash' => hash('sha256', $link->id.'|'.$link->url),
@@ -50,7 +79,7 @@ class ManualDownloads
                 'status' => 'pending',
                 'attempts' => 0,
                 'error_message' => null,
-                'metadata' => array_merge($content->metadata ?? [], ['manual' => true, 'via' => $via, 'requested_at' => now()->toIso8601String()]),
+                'metadata' => $metadata,
             ]);
             $content->deleted_at = null;
             $content->save();
@@ -112,5 +141,16 @@ class ManualDownloads
             ->whereIn('status', [DownloadRequest::STATUS_PENDING, DownloadRequest::STATUS_WAITING])
             ->latest('id')
             ->first();
+    }
+
+    protected function discardCachedFiles(Content $content): void
+    {
+        foreach ($content->files()->get() as $file) {
+            $path = $file->absolutePath();
+            if (is_file($path)) {
+                File::delete($path);
+            }
+            $file->delete();
+        }
     }
 }

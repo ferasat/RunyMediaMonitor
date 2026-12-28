@@ -99,7 +99,7 @@ class ContentDelivery
         File::ensureDirectoryExists($dir, 0750);
 
         $youtube = $content->source->type === 'youtube'
-            ? app(YouTubeQualitySettings::class)->forSource($content->source)
+            ? app(YouTubeQualitySettings::class)->forContent($content)
             : null;
         $res = $this->worker->download($content->source->type, $content->canonical_url, $dir, $youtube);
         $expires = now()->addDays((int) config('rmm.retention_days'));
