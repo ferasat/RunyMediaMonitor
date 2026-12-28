@@ -30,7 +30,7 @@ class BaleClient
 
     public function call(string $method, array $params = []): array
     {
-        $res = Http::timeout(60)->asForm()->post($this->url($method), $params);
+        $res = Http::timeout(60)->asForm()->post($this->url($method), $this->encodeMarkup($params));
 
         return $this->check($method, $res);
     }
@@ -45,16 +45,36 @@ class BaleClient
         return $this->check('getUpdates', $res);
     }
 
-    public function reply(string $chatId, string $text, ?int $replyTo = null): array
+    public function reply(string $chatId, string $text, ?int $replyTo = null, ?array $markup = null): array
     {
         return $this->call('sendMessage', array_filter([
-            'chat_id' => $chatId, 'text' => mb_substr($text, 0, 4000), 'reply_to_message_id' => $replyTo,
-        ]));
+            'chat_id' => $chatId,
+            'text' => mb_substr($text, 0, 4000),
+            'reply_to_message_id' => $replyTo,
+            'reply_markup' => $markup,
+        ], fn ($value) => $value !== null));
     }
 
-    public function sendMessage(string $text, ?string $chatId = null): array
+    public function sendMessage(string $text, ?string $chatId = null, ?array $markup = null): array
     {
-        return $this->call('sendMessage', ['chat_id' => $chatId ?? $this->chatId(), 'text' => mb_substr($text, 0, 4000)]);
+        return $this->call('sendMessage', array_filter([
+            'chat_id' => $chatId ?? $this->chatId(),
+            'text' => mb_substr($text, 0, 4000),
+            'reply_markup' => $markup,
+        ], fn ($value) => $value !== null));
+    }
+
+    public function answerCallback(string $callbackId, ?string $text = null): array
+    {
+        return $this->call('answerCallbackQuery', array_filter([
+            'callback_query_id' => $callbackId,
+            'text' => $text,
+        ], fn ($value) => $value !== null && $value !== ''));
+    }
+
+    public function setMyCommands(array $commands): array
+    {
+        return $this->call('setMyCommands', ['commands' => json_encode($commands, JSON_UNESCAPED_UNICODE)]);
     }
 
     /** $method: sendVideo|sendAudio|sendPhoto|sendDocument; $field: video|audio|photo|document */
@@ -68,6 +88,15 @@ class BaleClient
             ], $extra));
 
         return $this->check($method, $res);
+    }
+
+    protected function encodeMarkup(array $params): array
+    {
+        if (isset($params['reply_markup']) && is_array($params['reply_markup'])) {
+            $params['reply_markup'] = json_encode($params['reply_markup'], JSON_UNESCAPED_UNICODE);
+        }
+
+        return $params;
     }
 
     protected function check(string $method, $res): array

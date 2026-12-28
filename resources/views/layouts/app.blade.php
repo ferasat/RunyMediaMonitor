@@ -33,6 +33,7 @@
         <nav>
             <a href="/" style="color:#fff;margin-left:14px">منابع و پایش</a>
             <a href="/manual" style="color:#fff;margin-left:14px">دانلود با لینک</a>
+            <a href="/members" style="color:#fff;margin-left:14px">اعضای ربات</a>
             <a href="/settings" style="color:#fff;margin-left:14px">تنظیمات</a>
             <form method="post" action="/logout" class="inline">@csrf <button class="gray">خروج</button></form>
         </nav>
