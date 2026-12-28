@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Models\AppSetting;
+use App\Models\Content;
 use App\Models\Source;
 
 /**
@@ -101,6 +102,91 @@ class YouTubeQualitySettings
     }
 
     /**
+     * Effective download instruction for a content row, including a per-request
+     * manual YouTube preference stored on the content metadata.
+     *
+     * @return array{mode: 'legacy'|'qualities'|'audio', qualities: list<int>, origin: 'legacy'|'global'|'page'|'manual'}
+     */
+    public function forContent(Content $content): array
+    {
+        $source = $content->source;
+        if ($source && $source->type === 'youtube' && $source->isManual()) {
+            $preference = $this->contentPreference($content);
+            if ($preference['mode'] === self::MODE_AUDIO) {
+                return ['mode' => 'audio', 'qualities' => [], 'origin' => 'manual'];
+            }
+            if ($preference['mode'] === self::MODE_CUSTOM && $preference['qualities'] !== []) {
+                return ['mode' => 'qualities', 'qualities' => $preference['qualities'], 'origin' => 'manual'];
+            }
+        }
+
+        return $this->forSource($source);
+    }
+
+    /**
+     * Stored per-download preference for a manual YouTube item.
+     *
+     * @return array{mode: string, qualities: list<int>}
+     */
+    public function contentPreference(?Content $content): array
+    {
+        $settings = is_array($content?->metadata['youtube_quality'] ?? null)
+            ? $content->metadata['youtube_quality']
+            : [];
+
+        return $this->normalizePreference($settings['mode'] ?? self::MODE_DEFAULT, $settings['qualities'] ?? []);
+    }
+
+    /**
+     * @param  array{mode?: mixed, qualities?: mixed}|null  $preference
+     * @return array{mode: string, qualities: list<int>}
+     */
+    public function normalizePreference(mixed $mode, mixed $qualities = []): array
+    {
+        $mode = is_string($mode) && $mode !== '' ? $mode : self::MODE_DEFAULT;
+        if (! in_array($mode, [self::MODE_DEFAULT, self::MODE_CUSTOM, self::MODE_AUDIO], true)) {
+            $mode = self::MODE_DEFAULT;
+        }
+        $normalized = $this->normalizeQualities($qualities);
+        if ($mode === self::MODE_CUSTOM && $normalized === []) {
+            $mode = self::MODE_DEFAULT;
+        }
+        if ($mode !== self::MODE_CUSTOM) {
+            $normalized = [];
+        }
+
+        return ['mode' => $mode, 'qualities' => $normalized];
+    }
+
+    /**
+     * @param  array{mode?: mixed, qualities?: mixed}  $left
+     * @param  array{mode?: mixed, qualities?: mixed}  $right
+     */
+    public function preferencesMatch(array $left, array $right): bool
+    {
+        $a = $this->normalizePreference($left['mode'] ?? self::MODE_DEFAULT, $left['qualities'] ?? []);
+        $b = $this->normalizePreference($right['mode'] ?? self::MODE_DEFAULT, $right['qualities'] ?? []);
+
+        return $a['mode'] === $b['mode'] && $a['qualities'] === $b['qualities'];
+    }
+
+    public function contentLabel(Content $content): string
+    {
+        if ($content->source?->type !== 'youtube') {
+            return '—';
+        }
+        $preference = $this->contentPreference($content);
+        if ($preference['mode'] === self::MODE_AUDIO) {
+            return 'فقط صدا';
+        }
+        if ($preference['mode'] === self::MODE_CUSTOM) {
+            return $this->formatQualities($preference['qualities']);
+        }
+
+        return 'پیش‌فرض';
+    }
+
+    /**
      * @return array{mode: string, qualities: list<int>}
      */
     public function pagePreference(Source $source): array
@@ -180,7 +266,7 @@ class YouTubeQualitySettings
             return "کیفیت: {$max} ← پایین‌تر تا بهترین موجود.";
         }
 
-        return 'کیفیت: '.$this->formatQualities($global).' ← نزدیک‌ترین پایین‌تر ← بالاتر.';
+        return 'کیفیت پیش‌فرض: '.$this->formatQualities($global).' ← نزدیک‌ترین پایین‌تر ← بالاتر.';
     }
 
     /** @param  list<int>  $qualities */
