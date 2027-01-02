@@ -27,6 +27,12 @@ Route::middleware('auth')->group(function () {
     Route::get('/members', [MemberController::class, 'index'])->name('members');
     Route::post('/members/{member}/approve', [MemberController::class, 'approve'])->name('members.approve');
     Route::post('/members/{member}/reject', [MemberController::class, 'reject'])->name('members.reject');
+    Route::post('/members/messages', [MemberController::class, 'sendBulk'])
+        ->middleware('throttle:5,1')
+        ->name('members.messages');
+    Route::post('/members/{member}/message', [MemberController::class, 'send'])
+        ->middleware('throttle:20,1')
+        ->name('members.message');
     Route::get('/manual', [ManualDownloadController::class, 'index'])->name('manual');
     Route::post('/manual', [ManualDownloadController::class, 'store'])->middleware('throttle:20,1');
     Route::get('/settings', [SettingsController::class, 'index'])->name('settings');
