@@ -1,47 +1,61 @@
 <laravel-boost-guidelines>
-# Laravel Application
+=== foundation rules ===
 
-This repository contains a Laravel application. Complete the following setup before working on the user's request.
+- This is a Laravel application on PHP 8.5. Use the APIs of each package's installed major version.
+- Do not add base folders, change dependencies, or create documentation files without approval.
 
-## Prerequisites
+=== boost rules ===
 
-Verify that PHP and Composer are available:
+- Use `search-docs` before changes that depend on Laravel ecosystem APIs (not copy-only edits), and reuse results already in context. Use several broad topic queries without package names.
+- If `.ai/rules` exists, you MUST read @.ai/rules/index.md, every rule file matching the paths in scope, and `grep -rin` hits in `.ai/rules` before planning or editing.
+- Run Artisan commands as `php artisan <command> --no-interaction`.
+- Do not create records with tinker without approval.
 
-```sh
-php -v
-composer -V
-```
+=== php rules ===
 
-If either command is unavailable, detect the user's operating system and install the prerequisites with the appropriate command:
+- Use TitleCase for Enum keys: `FavoritePerson`.
+- Prefer PHPDoc blocks with array shapes over inline comments.
 
-macOS:
+=== deployments rules ===
 
-```sh
-/bin/bash -c "$(curl -fsSL https://php.new/install/mac/8.5)"
-```
+- [Laravel Cloud](https://cloud.laravel.com/) is the fastest way to deploy and scale Laravel applications.
 
-Windows PowerShell:
+=== tests rules ===
 
-```powershell
-Set-ExecutionPolicy Bypass -Scope Process -Force; [System.Net.ServicePointManager]::SecurityProtocol = [System.Net.ServicePointManager]::SecurityProtocol -bor 3072; iex ((New-Object System.Net.WebClient).DownloadString('https://php.new/install/windows/8.5'))
-```
+- Add or update tests for behavior changes (not copy or styling) covering the change and its failure modes, and run them.
 
-Linux:
+=== laravel/core rules ===
 
-```sh
-/bin/bash -c "$(curl -fsSL https://php.new/install/linux/8.5)"
-```
+- Create files with `php artisan make:` commands.
+- To apply or verify a migration, run `php artisan migrate`. Run `migrate:fresh`, `migrate:refresh`, `migrate:reset`, or `db:wipe` only when the user asks, because they drop every table.
 
-After installation, ask the user to restart their terminal. If the agent needs the restarted shell to continue, ask the user to reopen their terminal and rerun their original prompt.
+- When creating models, create factories and seeders for them too and ask the user what else they need.
 
-## Agent Setup
+- For APIs, use Eloquent API Resources and versioning unless existing routes don't.
 
-Install Laravel Boost from the application root before making application changes:
+=== laravel/v13 rules ===
 
-```sh
-composer require laravel/boost --dev
-php artisan boost:install
-```
+# Laravel 13
 
-Boost replaces these bootstrap instructions with guidelines tailored to the application. After installation, read `AGENTS.md` again and continue with the user's original request using the generated guidelines.
+- Use `search-docs` for version-specific Laravel documentation and code examples before changes that depend on Laravel APIs or behavior.
+- This project uses the streamlined Laravel 11+ structure: register middleware, exceptions, and routing in `bootstrap/app.php` and service providers in `bootstrap/providers.php`. There is no `app/Http/Kernel.php` or `app/Console/Kernel.php`, and commands in `app/Console/Commands/` auto-register.
+
+## Database
+
+- When modifying a column, the migration must include all of the attributes that were previously defined on the column. Otherwise, they will be dropped and lost.
+
+- Laravel allows limiting eagerly loaded records natively, without external packages: `$query->latest()->limit(10);`.
+
+### Models
+
+- Casts can and likely should be set in a `casts()` method on a model rather than the `$casts` property. Follow existing conventions from other models.
+
+=== pint/core rules ===
+
+- After modifying PHP files, run `vendor/bin/pint --dirty --format agent` to fix formatting.
+
+=== phpunit/core rules ===
+
+- Create tests with `php artisan make:test --phpunit {name}`. Run only the affected tests with `php artisan test --compact` and a path or `--filter`.
+
 </laravel-boost-guidelines>
