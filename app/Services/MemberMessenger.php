@@ -4,12 +4,15 @@ namespace App\Services;
 
 use App\Jobs\SendMemberMessageJob;
 use App\Models\BaleMember;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Log;
 use Throwable;
 
 class MemberMessenger
 {
     public const MAX_TEXT_LENGTH = 4000;
+
+    public const BULK_RESULT_CACHE_KEY = 'member_messenger.bulk_result';
 
     public function __construct(protected BaleClient $bale) {}
 
@@ -38,10 +41,12 @@ class MemberMessenger
         try {
             $this->bale->reply($member->chat_id, $text);
             $this->logResult($member, true, 'bulk');
+            $this->rememberBulkResult(true);
 
             return true;
         } catch (Throwable $e) {
             $this->logResult($member, false, 'bulk', $e->getMessage());
+            $this->rememberBulkResult(false);
 
             return false;
         }
@@ -52,15 +57,32 @@ class MemberMessenger
      */
     public function queueBulk(string $text): int
     {
+        Cache::put(self::BULK_RESULT_CACHE_KEY, ['sent' => 0, 'failed' => 0], 600);
+
         $members = BaleMember::query()->orderBy('id')->get();
 
         foreach ($members as $member) {
-            SendMemberMessageJob::dispatch($member, $text);
+            SendMemberMessageJob::dispatchSync($member, $text);
         }
 
         Log::info('member bulk message queued', ['recipients' => $members->count()]);
 
         return $members->count();
+    }
+
+    /**
+     * Counts from bulk jobs that finished during this request.
+     *
+     * @return array{sent: int, failed: int}
+     */
+    public function lastBulkResult(): array
+    {
+        $result = Cache::get(self::BULK_RESULT_CACHE_KEY, ['sent' => 0, 'failed' => 0]);
+
+        return [
+            'sent' => (int) ($result['sent'] ?? 0),
+            'failed' => (int) ($result['failed'] ?? 0),
+        ];
     }
 
     protected function logResult(BaleMember $member, bool $ok, string $mode, ?string $error = null): void
@@ -81,5 +103,12 @@ class MemberMessenger
         }
 
         Log::warning('member message failed', $context + ['error' => $error]);
+    }
+
+    protected function rememberBulkResult(bool $ok): void
+    {
+        $result = $this->lastBulkResult();
+        $result[$ok ? 'sent' : 'failed']++;
+        Cache::put(self::BULK_RESULT_CACHE_KEY, $result, 600);
     }
 }
