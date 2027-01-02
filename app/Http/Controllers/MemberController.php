@@ -91,13 +91,11 @@ class MemberController extends Controller
     public function sendBulk(Request $request): RedirectResponse
     {
         $validated = $this->validatedText($request);
-        $this->messenger->queueBulk($validated['text']);
-        $result = $this->messenger->lastBulkResult();
+        $queued = $this->messenger->queueBulk($validated['text']);
 
         return back()
-            ->with('status', "ارسال دست‌جمعی انجام شد. موفق: {$result['sent']} — ناموفق: {$result['failed']}")
-            ->with('message_sent', $result['sent'])
-            ->with('message_failed', $result['failed']);
+            ->with('status', "پیام دست‌جمعی برای {$queued} کاربر در صف ارسال قرار گرفت.")
+            ->with('message_queued', $queued);
     }
 
     /**

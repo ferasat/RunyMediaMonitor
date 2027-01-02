@@ -8,6 +8,9 @@
 @if(session()->has('message_sent') || session()->has('message_failed'))
     <div class="ok">نتیجه ارسال: موفق {{ session('message_sent', 0) }} — ناموفق {{ session('message_failed', 0) }}</div>
 @endif
+@if(session()->has('message_queued'))
+    <div class="ok">پیام دست‌جمعی در صف ارسال قرار گرفت. تعداد گیرنده‌ها: {{ session('message_queued') }}</div>
+@endif
 
 <div class="card">
     <h3>مدیریت کاربران</h3>
